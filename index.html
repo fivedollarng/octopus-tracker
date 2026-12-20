@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="zh-HK">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="Octopus Tracker 倫敦區每日電價同氣價，連 Flexible Octopus 參考價同走勢圖，每次開頁即時攞最新價。" />
+    <link rel="icon" href="data:," />
+    <title>Octopus Tracker 價格檢查器（即時攞價版）</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f6f3fb;
+        --surface: #ffffff;
+        --text: #1d1033;
+        --dim: #6f6486;
+        --border: #e3dcf2;
+        --accent: #e6007e;
+        --on-accent: #ffffff;
+        --plum: #160a2e;
+        --elec: #e6007e;
+        --elec-on-plum: #ff7ab8;
+        --gas: #d97706;
+        --gas-on-plum: #f5a623;
+        --bad: #dc2626;
+        --radius: 16px;
+        font-family: "Noto Sans TC", "PingFang HK", "Microsoft JhengHei", system-ui, sans-serif;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #120826;
+          --surface: #1e1038;
+          --text: #f3eefc;
+          --dim: #a99cc4;
+          --border: #37245e;
+          --accent: #ff4da6;
+          --on-accent: #2b0a1e;
+          --plum: #0d0520;
+          --elec: #ff4da6;
+          --gas: #f5a623;
+          --bad: #f87171;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+      }
+      main { max-width: 48rem; margin: 0 auto; padding: 1.5rem 1rem 2.5rem; }
+      header {
+        display: flex; flex-wrap: wrap; align-items: flex-end;
+        justify-content: space-between; gap: 0.75rem; padding-bottom: 1rem;
+      }
+      .kicker { margin: 0; font-size: 0.875rem; color: var(--dim); }
+      h1 { margin: 0.15rem 0 0; font-size: 1.5rem; font-weight: 700; }
+      h2 { font-size: 1.125rem; font-weight: 700; margin: 0; }
+      .status { margin: 0 0 0.75rem; font-size: 0.875rem; color: var(--dim); min-height: 1.25rem; }
+      .refresh {
+        font: inherit; font-size: 0.9375rem; font-weight: 600;
+        min-height: 44px; padding: 0.625rem 1.125rem;
+        border: 0; border-radius: 999px; cursor: pointer;
+        background: var(--accent); color: var(--on-accent);
+      }
+      .refresh:disabled { opacity: 0.55; cursor: default; }
+      .message { padding: 2.5rem 1rem; text-align: center; color: var(--dim); line-height: 1.7; }
+      .message.error { color: var(--bad); }
+      .message .refresh { margin-top: 1rem; }
+      .panels { display: grid; gap: 1rem; }
+      @media (min-width: 640px) { .panels { grid-template-columns: 1fr 1fr; } }
+      .panel { background: var(--plum); color: #fff; border-radius: var(--radius); padding: 1.25rem; }
+      .panel h2 { font-size: 1rem; font-weight: 600; }
+      .panel.elec h2 { color: var(--elec-on-plum); }
+      .panel.gas h2 { color: var(--gas-on-plum); }
+      .big { margin: 0.25rem 0 0; font-variant-numeric: tabular-nums; }
+      .big .value { font-size: 3rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
+      .big .unit { padding-left: 0.25rem; font-size: 1.125rem; opacity: 0.8; }
+      .big.none { font-size: 1.5rem; font-weight: 700; padding-top: 0.5rem; }
+      .delta { margin: 0.25rem 0 0; font-size: 0.875rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+      .up { color: #f87171; }
+      .down { color: #4ade80; }
+      dl { margin: 1rem 0 0; padding-top: 0.75rem; border-top: 1px solid rgba(255,255,255,0.15);
+           font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+      dl > div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.2rem 0; }
+      dt { opacity: 0.75; }
+      dd { margin: 0; font-weight: 600; text-align: right; }
+      section.block { margin-top: 2rem; }
+      .sub { margin: 0.25rem 0 0.5rem; font-size: 0.875rem; color: var(--dim); }
+      .card { background: var(--surface); border-radius: var(--radius); padding: 0.75rem; }
+      .legend { display: flex; gap: 1.25rem; padding: 0.5rem 0.5rem 0.25rem; font-size: 0.875rem; }
+      .dot { display: inline-block; width: 0.625rem; height: 0.625rem; border-radius: 50%; margin-right: 0.3rem; }
+      .table-wrap { background: var(--surface); border-radius: var(--radius); overflow: hidden; }
+      table { width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
+      th, td { padding: 0.625rem 1rem; }
+      thead th { font-size: 0.875rem; font-weight: 500; color: var(--dim); border-bottom: 1px solid var(--border); }
+      tbody tr { border-bottom: 1px solid var(--border); }
+      tbody tr:last-child { border-bottom: 0; }
+      tr.today { font-weight: 700; }
+      .foot { margin-top: 0.75rem; font-size: 0.875rem; color: var(--dim); line-height: 1.6; }
+      .foot a { color: var(--accent); }
+      svg text { font-family: inherit; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <p class="kicker" id="kicker">倫敦區（Region C）· Octopus Tracker</p>
+          <h1>今日 Tracker 價錢</h1>
+        </div>
+        <button class="refresh" id="refresh" type="button">更新價錢</button>
+      </header>
+      <p class="status" id="status" role="status">攞緊最新價錢…</p>
+      <div id="content"><p class="message">攞緊最新價錢…</p></div>
+      <noscript><p class="message">呢頁需要 JavaScript 先攞到同顯示到價錢。</p></noscript>
+    </main>
+
+    <script>
+      // Live version: every open fetches the latest Tracker prices for
+      // London (Region C) straight from the Octopus Energy public API,
+      // which allows cross-origin requests. No prices are baked in.
+      var API = "https://api.octopus.energy/v1";
+      var REGION = "_C"; // London
+      var FLEX_CODE = "VAR-22-11-01"; // Flexible Octopus
+
+      var kickerEl = document.getElementById("kicker");
+      var statusEl = document.getElementById("status");
+      var contentEl = document.getElementById("content");
+      var refreshBtn = document.getElementById("refresh");
+      var loading = false;
+
+      function esc(s) {
+        return String(s).replace(/[&<>"']/g, function (c) {
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+        });
+      }
+      function fmtRate(v) { return v.toFixed(2); }
+      // "2026-12-20" -> "12月20日周日"
+      function fmtDate(date) {
+        return new Intl.DateTimeFormat("zh-HK", {
+          timeZone: "UTC", month: "numeric", day: "numeric", weekday: "short"
+        }).format(new Date(date + "T12:00:00Z"));
+      }
+      // London calendar date (YYYY-MM-DD) for a Date / ISO instant.
+      function londonDate(d) {
+        return new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit"
+        }).format(d);
+      }
+      function shiftDate(date, days) {
+        var d = new Date(date + "T12:00:00Z");
+        d.setUTCDate(d.getUTCDate() + days);
+        return d.toISOString().slice(0, 10);
+      }
+      function nowLabel() {
+        return new Intl.DateTimeFormat("zh-HK", {
+          timeZone: "Europe/London", year: "numeric", month: "long", day: "numeric",
+          hour: "numeric", minute: "2-digit", hour12: true
+        }).format(new Date());
+      }
+
+      function getJSON(url) {
+        return fetch(url, { headers: { "Accept": "application/json" } }).then(function (res) {
+          if (!res.ok) throw new Error("Octopus API 回覆 " + res.status);
+          return res.json();
+        });
+      }
+
+      // The current Tracker product: display name "Octopus Tracker",
+      // still available, newest first. Its code changes with each version,
+      // so it is discovered at load time rather than hard-coded.
+      function findTrackerCode() {
+        return getJSON(API + "/products/?brand=OCTOPUS_ENERGY&page_size=200").then(function (data) {
+          var candidates = (data.results || []).filter(function (p) {
+            return !p.available_to &&
+              (p.display_name === "Octopus Tracker" || p.code.indexOf("SILVER-") === 0);
+          });
+          candidates.sort(function (a, b) {
+            return String(b.available_from || "").localeCompare(String(a.available_from || ""));
+          });
+          if (!candidates.length) throw new Error("搵唔到現行嘅 Tracker 產品");
+          return candidates[0].code;
+        });
+      }
+
+      function tariffFor(product, kind) {
+        var byRegion = product[kind] || {};
+        var methods = byRegion[REGION] || {};
+        return methods.direct_debit_monthly || methods.varying ||
+          methods[Object.keys(methods)[0]] || null;
+      }
+
+      function fetchRates(productCode, kind, tariffCode, fromISO, toISO) {
+        var url = API + "/products/" + encodeURIComponent(productCode) + "/" + kind +
+          "-tariffs/" + encodeURIComponent(tariffCode) +
+          "/standard-unit-rates/?period_from=" + encodeURIComponent(fromISO) +
+          "&period_to=" + encodeURIComponent(toISO) + "&page_size=100";
+        return getJSON(url).then(function (data) {
+          var rates = {};
+          (data.results || []).forEach(function (r) {
+            // Each rate runs from London midnight; valid_from is that
+            // instant in UTC, so map it back to the London date.
+            rates[londonDate(new Date(r.valid_from))] = r.value_inc_vat;
+          });
+          return rates;
+        });
+      }
+
+      function loadPrices() {
+        var today = londonDate(new Date());
+        var fromISO = shiftDate(today, -40) + "T00:00:00Z";
+        var toISO = shiftDate(today, 3) + "T00:00:00Z";
+        return findTrackerCode().then(function (trackerCode) {
+          return Promise.all([
+            getJSON(API + "/products/" + encodeURIComponent(trackerCode) + "/"),
+            getJSON(API + "/products/" + FLEX_CODE + "/").catch(function () { return null; })
+          ]).then(function (products) {
+            var tracker = products[0], flex = products[1];
+            var elecTariff = tariffFor(tracker, "single_register_electricity_tariffs");
+            var gasTariff = tariffFor(tracker, "single_register_gas_tariffs");
+            if (!elecTariff || !gasTariff) throw new Error("搵唔到倫敦區（Region C）嘅 Tracker 價錢表");
+            var flexElec = flex ? tariffFor(flex, "single_register_electricity_tariffs") : null;
+            var flexGas = flex ? tariffFor(flex, "single_register_gas_tariffs") : null;
+            return Promise.all([
+              fetchRates(trackerCode, "electricity", elecTariff.code, fromISO, toISO),
+              fetchRates(trackerCode, "gas", gasTariff.code, fromISO, toISO)
+            ]).then(function (rates) {
+              return {
+                today: today,
+                tomorrow: shiftDate(today, 1),
+                yesterday: shiftDate(today, -1),
+                productName: tracker.full_name || tracker.display_name || "Octopus Tracker",
+                elecRates: rates[0],
+                gasRates: rates[1],
+                elecStanding: elecTariff.standing_charge_inc_vat,
+                gasStanding: gasTariff.standing_charge_inc_vat,
+                flexElecRate: flexElec ? flexElec.standard_unit_rate_inc_vat : null,
+                flexElecStanding: flexElec ? flexElec.standing_charge_inc_vat : null,
+                flexGasRate: flexGas ? flexGas.standard_unit_rate_inc_vat : null,
+                flexGasStanding: flexGas ? flexGas.standing_charge_inc_vat : null
+              };
+            });
+          });
+        });
+      }
+
+      function panel(cls, title, rates, today, tomorrow, yesterday, standing, flexRate, flexStanding) {
+        var t = rates[today], tm = rates[tomorrow], y = rates[yesterday];
+        var html = '<article class="panel ' + cls + '"><h2>' + title + "</h2>";
+        if (t != null) {
+          html += '<p class="big"><span class="value">' + fmtRate(t) + '</span><span class="unit">p/kWh</span></p>';
+        } else {
+          html += '<p class="big none">今日價錢未公布</p>';
+        }
+        if (t != null && y != null) {
+          var delta = t - y;
+          var word = delta > 0 ? "貴" : delta < 0 ? "平" : "一樣";
+          var arrow = delta > 0 ? "▲" : delta < 0 ? "▼" : "—";
+          var klass = delta > 0 ? "up" : delta < 0 ? "down" : "";
+          html += '<p class="delta ' + klass + '">' + arrow + " 比昨日" + word + " " +
+            Math.abs(delta).toFixed(2) + "p</p>";
+        }
+        html += "<dl>";
+        html += "<div><dt>聽日</dt><dd>" + (tm != null ? fmtRate(tm) + "p/kWh" : "未公布") + "</dd></div>";
+        if (standing != null) {
+          html += "<div><dt>Standing charge</dt><dd>" + fmtRate(standing) + "p/日</dd></div>";
+        }
+        if (flexRate != null) {
+          html += "<div><dt>Flexible 參考價</dt><dd>" + fmtRate(flexRate) + "p/kWh" +
+            (flexStanding != null ? " · " + fmtRate(flexStanding) + "p/日" : "") + "</dd></div>";
+        }
+        if (t != null && flexRate != null) {
+          var vs = ((t - flexRate) / flexRate) * 100;
+          var vword = vs > 0 ? "貴" : vs < 0 ? "平" : "一樣";
+          var vklass = vs > 0 ? "up" : vs < 0 ? "down" : "";
+          html += '<div><dt>今日 vs Flexible</dt><dd class="' + vklass + '">' + vword + " " +
+            Math.abs(vs).toFixed(1) + "%</dd></div>";
+        }
+        html += "</dl></article>";
+        return html;
+      }
+
+      function chart(dates, elecRates, gasRates, flexElecRate, flexGasRate) {
+        var W = 720, H = 260, padL = 44, padR = 12, padT = 10, padB = 28;
+        var values = [];
+        dates.forEach(function (d) {
+          if (elecRates[d] != null) values.push(elecRates[d]);
+          if (gasRates[d] != null) values.push(gasRates[d]);
+        });
+        if (flexElecRate != null) values.push(flexElecRate);
+        if (flexGasRate != null) values.push(flexGasRate);
+        var min = Math.min.apply(null, values), max = Math.max.apply(null, values);
+        var span = max - min || 1;
+        min -= span * 0.08; max += span * 0.08;
+        function x(i) { return padL + (dates.length === 1 ? 0.5 : i / (dates.length - 1)) * (W - padL - padR); }
+        function y(v) { return padT + (1 - (v - min) / (max - min)) * (H - padT - padB); }
+        var out = '<svg viewBox="0 0 ' + W + " " + H + '" width="100%" role="img" aria-label="最近 ' +
+          dates.length + ' 日電同氣價錢走勢圖">';
+        var ticks = 4;
+        for (var i = 0; i <= ticks; i++) {
+          var v = min + (max - min) * i / ticks, yy = y(v);
+          out += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + yy + '" y2="' + yy +
+            '" stroke="var(--border)" stroke-dasharray="3 3"/>';
+          out += '<text x="' + (padL - 6) + '" y="' + (yy + 4) + '" text-anchor="end" font-size="11" fill="var(--dim)">' +
+            Math.round(v) + "p</text>";
+        }
+        var step = Math.max(1, Math.ceil(dates.length / 6));
+        dates.forEach(function (d, idx) {
+          if (idx % step === 0 || idx === dates.length - 1) {
+            out += '<text x="' + x(idx) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="11" fill="var(--dim)">' +
+              esc(fmtDate(d).replace(/\s*[（(]?(周|週).\)?$/, "").trim()) + "</text>";
+          }
+        });
+        function refLine(v, color) {
+          if (v == null) return "";
+          return '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y(v) + '" y2="' + y(v) +
+            '" stroke="' + color + '" stroke-dasharray="5 5" stroke-opacity="0.55"/>';
+        }
+        out += refLine(flexElecRate, "var(--elec)") + refLine(flexGasRate, "var(--gas)");
+        function series(rates, color, name) {
+          var pts = [], dots = "";
+          dates.forEach(function (d, idx) {
+            if (rates[d] != null) {
+              pts.push(x(idx).toFixed(1) + "," + y(rates[d]).toFixed(1));
+              dots += '<circle cx="' + x(idx).toFixed(1) + '" cy="' + y(rates[d]).toFixed(1) +
+                '" r="2.5" fill="' + color + '"><title>' + esc(fmtDate(d)) + " " + name + " " +
+                fmtRate(rates[d]) + "p/kWh</title></circle>";
+            }
+          });
+          return (pts.length > 1
+            ? '<polyline points="' + pts.join(" ") + '" fill="none" stroke="' + color +
+              '" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>'
+            : "") + dots;
+        }
+        out += series(elecRates, "var(--elec)", "電") + series(gasRates, "var(--gas)", "氣");
+        out += "</svg>";
+        return out;
+      }
+
+      function render(data) {
+        var today = data.today, tomorrow = data.tomorrow, yesterday = data.yesterday;
+        var dateSet = {};
+        Object.keys(data.elecRates).forEach(function (d) { dateSet[d] = true; });
+        Object.keys(data.gasRates).forEach(function (d) { dateSet[d] = true; });
+        var chartDates = Object.keys(dateSet).filter(function (d) { return d <= tomorrow; })
+          .sort().slice(-30);
+        var recent = chartDates.slice().reverse().slice(0, 14);
+
+        kickerEl.textContent = "倫敦區（Region C）· " + fmtDate(today) + " · " + data.productName;
+        statusEl.textContent = "即時攞價 · 最後更新：" + nowLabel() +
+          "（倫敦時間） · 顯示緊 " + fmtDate(today) + " 嘅價錢。";
+
+        var html = '<section class="panels">';
+        html += panel("elec", "電 Electricity", data.elecRates, today, tomorrow, yesterday,
+          data.elecStanding, data.flexElecRate, data.flexElecStanding);
+        html += panel("gas", "氣 Gas", data.gasRates, today, tomorrow, yesterday,
+          data.gasStanding, data.flexGasRate, data.flexGasStanding);
+        html += "</section>";
+
+        if (chartDates.length) {
+          html += '<section class="block"><h2>走勢（最近 ' + chartDates.length + ' 日）</h2>' +
+            '<p class="sub">單位 p/kWh（連 VAT）；虛線係 Flexible Octopus 嘅價錢，做參考。</p>' +
+            '<div class="card">' +
+            chart(chartDates, data.elecRates, data.gasRates, data.flexElecRate, data.flexGasRate) +
+            '<div class="legend">' +
+            '<span><span class="dot" style="background:var(--elec)"></span>電</span>' +
+            '<span><span class="dot" style="background:var(--gas)"></span>氣</span>' +
+            "</div></div></section>";
+
+          html += '<section class="block"><h2 style="padding-bottom:0.5rem">每日價錢</h2>' +
+            '<div class="table-wrap"><table><thead><tr><th>日期</th><th>電 p/kWh</th><th>氣 p/kWh</th></tr></thead><tbody>';
+          recent.forEach(function (d) {
+            html += '<tr' + (d === today ? ' class="today"' : "") + "><td>" + esc(fmtDate(d)) +
+              (d === today ? "（今日）" : d === tomorrow ? "（聽日）" : "") + "</td><td>" +
+              (data.elecRates[d] != null ? fmtRate(data.elecRates[d]) : "—") + "</td><td>" +
+              (data.gasRates[d] != null ? fmtRate(data.gasRates[d]) : "—") + "</td></tr>";
+          });
+          html += "</tbody></table></div>";
+        }
+
+        html += '<p class="foot">資料來源：<a href="https://octopus.energy/" target="_blank" rel="noopener">Octopus Energy</a> 公開 API，呢頁每次開都會即時攞最新價錢。聽日嘅價錢通常喺前一日下晝公布，未公布會寫明；價錢連 VAT。顯示嘅係最新版 Tracker 價錢，如果你合約係舊版本，實際價錢可能有少少唔同。</p>';
+        contentEl.innerHTML = html;
+      }
+
+      function renderError(err) {
+        statusEl.textContent = "攞唔到最新價錢。";
+        contentEl.innerHTML =
+          '<div class="message error"><p>而家攞唔到 Octopus 嘅價錢數據' +
+          (err && err.message ? "（" + esc(err.message) + "）" : "") +
+          '。<br>可能係網絡問題，或者 Octopus API 暫時無回應。檢查下網絡，再撳下面個掣試多次。</p>' +
+          '<button class="refresh" type="button" id="retry">更新價錢</button></div>';
+        document.getElementById("retry").addEventListener("click", refresh);
+      }
+
+      function refresh() {
+        if (loading) return;
+        loading = true;
+        refreshBtn.disabled = true;
+        refreshBtn.textContent = "更新緊…";
+        statusEl.textContent = "攞緊最新價錢…";
+        loadPrices().then(function (data) {
+          render(data);
+        }).catch(function (err) {
+          renderError(err);
+        }).then(function () {
+          loading = false;
+          refreshBtn.disabled = false;
+          refreshBtn.textContent = "更新價錢";
+        });
+      }
+
+      refreshBtn.addEventListener("click", refresh);
+      refresh();
+    </script>
+  </body>
+</html>
