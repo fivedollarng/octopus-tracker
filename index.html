@@ -167,21 +167,11 @@
         });
       }
 
-      // The current Tracker product: display name "Octopus Tracker",
-      // still available, newest first. Its code changes with each version,
-      // so it is discovered at load time rather than hard-coded.
+      // Herman's plan: Octopus Tracker April 2026 v1 (SILVER-26-04-01).
+      // Fixed to this version so prices match his contract, not the
+      // latest Tracker version.
       function findTrackerCode() {
-        return getJSON(API + "/products/?brand=OCTOPUS_ENERGY&page_size=200").then(function (data) {
-          var candidates = (data.results || []).filter(function (p) {
-            return !p.available_to &&
-              (p.display_name === "Octopus Tracker" || p.code.indexOf("SILVER-") === 0);
-          });
-          candidates.sort(function (a, b) {
-            return String(b.available_from || "").localeCompare(String(a.available_from || ""));
-          });
-          if (!candidates.length) throw new Error("搵唔到現行嘅 Tracker 產品");
-          return candidates[0].code;
-        });
+        return Promise.resolve("SILVER-26-04-01");
       }
 
       function tariffFor(product, kind) {
@@ -230,7 +220,7 @@
                 today: today,
                 tomorrow: shiftDate(today, 1),
                 yesterday: shiftDate(today, -1),
-                productName: tracker.full_name || tracker.display_name || "Octopus Tracker",
+                productName: "Octopus Tracker April 2026 v1",
                 elecRates: rates[0],
                 gasRates: rates[1],
                 elecStanding: elecTariff.standing_charge_inc_vat,
@@ -379,7 +369,7 @@
           html += "</tbody></table></div>";
         }
 
-        html += '<p class="foot">資料來源：<a href="https://octopus.energy/" target="_blank" rel="noopener">Octopus Energy</a> 公開 API，呢頁每次開都會即時攞最新價錢。聽日嘅價錢通常喺前一日下晝公布，未公布會寫明；價錢連 VAT。顯示嘅係最新版 Tracker 價錢，如果你合約係舊版本，實際價錢可能有少少唔同。</p>';
+        html += '<p class="foot">資料來源：<a href="https://octopus.energy/" target="_blank" rel="noopener">Octopus Energy</a> 公開 API，呢頁每次開都會即時攞最新價錢。聽日嘅價錢通常喺前一日下晝公布，未公布會寫明；價錢連 VAT。顯示嘅係 Octopus Tracker April 2026 v1 價錢。</p>';
         contentEl.innerHTML = html;
       }
 
